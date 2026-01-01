@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mines Bot Pro</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg-color: #0e1621;
+            --card-bg: #17212b;
+            --text-color: #ffffff;
+            --accent-color: #2481cc;
+            --danger-color: #e53935;
+            --success-color: #4caf50;
+            --gold: #ffcf40;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0; padding: 0;
+            display: flex; flex-direction: column; height: 100vh;
+            overflow: hidden;
+        }
+
+        .top-bar {
+            padding: 10px 15px;
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--card-bg);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .balance-badge {
+            background: #2b5278; padding: 6px 15px; border-radius: 20px;
+            font-weight: bold; color: #fff; border: 1px solid var(--accent-color);
+        }
+
+        .screen { display: none; flex: 1; padding: 15px; flex-direction: column; align-items: center; }
+        .active { display: flex; }
+
+        .multiplier-tag {
+            font-size: 28px; font-weight: bold; color: var(--gold); margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(255, 207, 64, 0.5);
+        }
+
+        .grid {
+            display: grid; grid-template-columns: repeat(5, 1fr);
+            gap: 8px; width: 100%; max-width: 330px; margin: 15px 0;
+        }
+        .cell {
+            aspect-ratio: 1; background: #232e3c; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px; cursor: pointer; transition: 0.2s;
+        }
+        .cell.safe { background: var(--success-color); box-shadow: inset 0 0 15px rgba(0,0,0,0.3); transform: scale(0.95); }
+        .cell.bomb { background: var(--danger-color); animation: explode 0.4s ease-out; }
+
+        @keyframes explode {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); background: #ff5252; }
+            100% { transform: scale(1); }
+        }
+
+        .controls { width: 100%; max-width: 330px; background: var(--card-bg); padding: 15px; border-radius: 15px; box-sizing: border-box; }
+        label { display: block; margin-bottom: 5px; font-size: 14px; color: #aaa; }
+        select, input {
+            width: 100%; padding: 12px; margin-bottom: 15px;
+            background: #0e1621; color: white; border: 1px solid #333; border-radius: 10px; box-sizing: border-box;
+        }
+
+        .btn {
+            width: 100%; padding: 14px; border: none; border-radius: 10px;
+            color: white; font-weight: bold; cursor: pointer; font-size: 16px;
+        }
+        .btn-blue { background: var(--accent-color); }
+        .btn-green { background: var(--success-color); margin-bottom: 10px; }
+        .btn-gold { 
+            background: linear-gradient(45deg, #f39c12, #f1c40f); 
+            color: #000; margin-top: 10px; 
+            box-shadow: 0 4px 15px rgba(243, 156, 18, 0.3);
+        }
+
+        .bottom-menu { display: flex; background: var(--card-bg); border-top: 1px solid #232e3c; padding-bottom: env(safe-area-inset-bottom); }
+        .menu-item { flex: 1; padding: 15px; text-align: center; cursor: pointer; opacity: 0.5; font-size: 14px; }
+        .menu-item.active { opacity: 1; color: var(--accent-color); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <span style="font-weight: bold; color: var(--accent-color);">MINES GOLD</span>
+        <div class="balance-badge">⭐️ <span id="user-balance">0.00</span></div>
+    </div>
+
+    <div id="game-screen" class="screen active">
+        <div id="multi-display" class="multiplier-tag" style="display: none;">x1.00</div>
+        
+        <div class="controls" id="setup-controls">
+            <label>Minalar soni:</label>
+            <select id="mine-count">
+                <option value="3">3 ta mina 💣</option>
+                <option value="5" selected>5 ta mina 💣</option>
+                <option value="7">7 ta mina 💣</option>
+                <option value="10">10 ta mina 💣</option>
+                <option value="15">15 ta mina 💣</option>
+                <option value="20">20 ta mina 💣</option>
+            </select>
+            <label>Tikish (Stars):</label>
+            <input type="number" id="bet-amount" value="10" min="1">
+            <button class="btn btn-blue" id="start-btn">O'yinni boshlash</button>
+        </div>
+        
+        <div class="grid" id="game-grid"></div>
+        <button class="btn btn-gold" id="cashout-btn" style="display: none; max-width: 330px;">YIG'IB OLISH (0.00)</button>
+    </div>
+
+    <div id="profile-screen" class="screen">
+        <div style="background: var(--card-bg); padding: 25px; border-radius: 20px; text-align: center; width: 80%;">
+            <img id="user-photo" style="width: 80px; height: 80px; border-radius: 50%; border: 2px solid var(--accent-color);" src="https://via.placeholder.com/80">
+            <h2 id="user-name">Foydalanuvchi</h2>
+            <p>Balans: <span id="profile-balance">0.00</span> Stars</p>
+            
+            <button class="btn btn-green" onclick="deposit()">To'ldirish (Stars)</button>
+            <button class="btn btn-blue" onclick="withdraw()">Yechish</button>
+            
+            <p style="font-size: 12px; color: #777; margin-top: 10px;">Min. yechish: 50 Stars</p>
+        </div>
+    </div>
+
+    <div class="bottom-menu">
+        <div class="menu-item active" id="game-tab-btn" onclick="switchTab('game', this)">🎮 Oynash</div>
+        <div class="menu-item" id="profile-tab-btn" onclick="switchTab('profile', this)">👤 Profil</div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        // --- SERVER SOZLAMALARI ---
+        const API_URL = "http://localhost:3000/api"; 
+        
+        const userId = tg.initDataUnsafe?.user?.id || 12345;
+        const userName = tg.initDataUnsafe?.user?.first_name || "Foydalanuvchi";
+
+        let balance = 0.00;
+        let currentBet = 0;
+        let revealed = 0;
+        let mines = [];
+        let gameActive = false;
+
+        // 1. Foydalanuvchi ma'lumotlarini yuklash
+        async function loadUserData() {
+            try {
+                const response = await fetch(`${API_URL}/user`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telegramId: userId, name: userName })
+                });
+                const data = await response.json();
+                balance = data.balance;
+                updateUI();
+                
+                document.getElementById('user-name').innerText = userName;
+                if (tg.initDataUnsafe?.user?.photo_url) {
+                    document.getElementById('user-photo').src = tg.initDataUnsafe.user.photo_url;
+                }
+            } catch (error) {
+                console.error("Ma'lumotlarni yuklashda xato:", error);
+            }
+        }
+
+        // 2. Balansni to'ldirish (Telegram Stars)
+        async function deposit() {
+            const starsToBuy = prompt("Necha Stars sotib olmoqchisiz?", "50");
+            
+            if (!starsToBuy || isNaN(starsToBuy) || parseInt(starsToBuy) <= 0) {
+                tg.showAlert("To'g'ri miqdor kiriting!");
+                return;
+            }
+
+            try {
+                // Serverdan invoice link olamiz
+                const response = await fetch(`${API_URL}/create-stars-invoice`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        telegramId: userId, 
+                        starsCount: parseInt(starsToBuy) 
+                    })
+                });
+                const data = await response.json();
+
+                if (data.link) {
+                    // Telegram to'lov oynasini ochish
+                    tg.openInvoice(data.link, async (status) => {
+                        if (status === 'paid') {
+                            tg.showAlert("To'lov muvaffaqiyatli! ⭐️");
+                            setTimeout(loadUserData, 2000); // Balansni yangilash
+                        } else if (status === 'cancelled') {
+                            tg.showConfirm("To'lov bekor qilindi.");
+                        } else {
+                            tg.showAlert("To'lovda xatolik yuz berdi.");
+                        }
+                    });
+                }
+            } catch (error) {
+                tg.showAlert("Server bilan ulanishda xato!");
+            }
+        }
+
+        // 3. Balansni serverda yangilash (O'yin uchun)
+        async function syncBalanceToServer(amount) {
+            try {
+                const response = await fetch(`${API_URL}/update-balance`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telegramId: userId, amount: amount })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    if(errorData.error === "Mablag' yetarli emas") {
+                        tg.showAlert("Hisobingizda mablag' yetarli emas! ❌");
+                    }
+                    return null;
+                }
+
+                const data = await response.json();
+                return data.newBalance;
+            } catch (error) {
+                tg.showAlert("Internet aloqasini tekshiring.");
+                return null;
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('user-balance').innerText = balance.toFixed(2);
+            document.getElementById('profile-balance').innerText = balance.toFixed(2);
+        }
+
+        function combinations(n, k) {
+            if (k < 0 || k > n) return 0;
+            if (k === 0 || k === n) return 1;
+            let res = 1;
+            for (let i = 1; i <= k; i++) res = res * (n - i + 1) / i;
+            return res;
+        }
+
+        function getMultiplier(mineCount, revealedCount) {
+            let totalComb = combinations(25, revealedCount);
+            let safeComb = combinations(25 - mineCount, revealedCount);
+            if (safeComb === 0) return 0;
+            return ((totalComb / safeComb) * 0.85).toFixed(2);
+        }
+
+        document.getElementById('start-btn').onclick = async function() {
+            const betInput = document.getElementById('bet-amount');
+            const bet = parseFloat(betInput.value);
+
+            if (isNaN(bet) || bet <= 0) {
+                tg.showAlert("Tikish miqdorini to'g'ri kiriting!");
+                return;
+            }
+            if (bet > balance) {
+                tg.showAlert(`Balans yetarli emas! Sizda: ${balance.toFixed(2)} Stars.`);
+                return;
+            }
+
+            const newBalance = await syncBalanceToServer(-bet);
+            if (newBalance === null) return;
+
+            balance = newBalance;
+            currentBet = bet;
+            revealed = 0;
+            gameActive = true;
+            updateUI();
+
+            document.getElementById('setup-controls').style.display = 'none';
+            document.getElementById('multi-display').style.display = 'block';
+            document.getElementById('multi-display').innerText = "x1.00";
+            document.getElementById('cashout-btn').style.display = 'block';
+            document.getElementById('cashout-btn').innerText = `YIG'IB OLISH (${bet.toFixed(2)})`;
+
+            createGrid();
+        };
+
+        function createGrid() {
+            const mCount = parseInt(document.getElementById('mine-count').value);
+            const grid = document.getElementById('game-grid');
+            grid.innerHTML = '';
+            mines = Array(25).fill(false);
+            let p = 0;
+            while(p < mCount) {
+                let r = Math.floor(Math.random()*25);
+                if(!mines[r]) { mines[r] = true; p++; }
+            }
+            for(let i=0; i<25; i++) {
+                let c = document.createElement('div');
+                c.className = 'cell';
+                c.onclick = async () => {
+                    if(!gameActive || c.classList.contains('safe')) return;
+                    
+                    if(mines[i]) {
+                        c.classList.add('bomb'); c.innerText = '💥';
+                        gameActive = false;
+                        tg.HapticFeedback.notificationOccurred('error');
+                        tg.showAlert("BOOOOM! 💣 Mag'lubiyat!");
+                        showAllMines();
+                        setTimeout(reset, 2000);
+                    } else {
+                        c.classList.add('safe'); c.innerText = '💎';
+                        revealed++;
+                        tg.HapticFeedback.impactOccurred('light');
+                        let m = getMultiplier(mCount, revealed);
+                        document.getElementById('multi-display').innerText = `x${m}`;
+                        document.getElementById('cashout-btn').innerText = `YIG'IB OLISH ${(currentBet * m).toFixed(2)}`;
+                    }
+                };
+                grid.appendChild(c);
+            }
+        }
+
+        function showAllMines() {
+            const cells = document.querySelectorAll('.cell');
+            mines.forEach((isMine, index) => {
+                if(isMine) {
+                    cells[index].innerText = '💣';
+                    cells[index].style.background = 'rgba(229, 57, 53, 0.4)';
+                }
+            });
+        }
+
+        document.getElementById('cashout-btn').onclick = async function() {
+            if(!gameActive || revealed === 0) return;
+            
+            let mCount = parseInt(document.getElementById('mine-count').value);
+            let m = getMultiplier(mCount, revealed);
+            let winAmount = currentBet * m;
+            
+            const newBalance = await syncBalanceToServer(winAmount);
+            if (newBalance !== null) {
+                balance = newBalance;
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showAlert(`🎉 TABRIKLAYMIZ! ${winAmount.toFixed(2)} Stars yutdingiz!`);
+            }
+            reset();
+        };
+
+        function reset() {
+            gameActive = false; 
+            updateUI();
+            document.getElementById('setup-controls').style.display = 'block';
+            document.getElementById('multi-display').style.display = 'none';
+            document.getElementById('cashout-btn').style.display = 'none';
+            document.getElementById('game-grid').innerHTML = '';
+        }
+
+        function withdraw() {
+            if (balance < 50) { tg.showAlert("Min. yechish 50 Stars!"); } 
+            else { tg.showAlert(`So'rov qabul qilindi: ${balance.toFixed(2)} Stars.`); }
+        }
+
+        function switchTab(tab, el) {
+            if(gameActive) { tg.showAlert("O'yin davom etmoqda!"); return; }
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(tab + '-screen').classList.add('active');
+            document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        loadUserData();
+
+    </script>
+</body>
+</html>
